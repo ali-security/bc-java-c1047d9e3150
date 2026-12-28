@@ -1,0 +1,40 @@
+name: seal-build
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 8 and JDK 11
+        id: jdk
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: |
+            8.0.382
+            11.0.21
+
+      - name: Install Gradle 7.6.4
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/gradle-7.6.4-bin.zip" https://services.gradle.org/distributions/gradle-7.6.4-bin.zip
+          unzip -q "$RUNNER_TEMP/gradle-7.6.4-bin.zip" -d "$RUNNER_TEMP"
+
+      - name: Build bcutil jar
+        run: |
+          "$RUNNER_TEMP/gradle-7.6.4/bin/gradle" --no-daemon --console=plain --init-script ci/seal-init.gradle \
+            -Porg.gradle.java.installations.auto-detect=false \
+            -Porg.gradle.java.installations.auto-download=false \
+            -Porg.gradle.java.installations.paths="$JAVA_HOME_8_X64,$JAVA_HOME_11_X64" \
+            :util:jar
+          ls -l util/build/libs
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bcutil-jdk18on-jar
+          path: util/build/libs/bcutil-jdk18on-1.77.jar
+          if-no-files-found: error

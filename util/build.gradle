@@ -6,6 +6,57 @@ dependencies {
 
 jar.archiveBaseName = "bcutil-$vmrange"
 
+// module-info.java lives in src/main/jdk1.9 and ships as META-INF/versions/9/module-info.class
+// (the release jar is Multi-Release, built by add_module.sh in the ant release process).
+sourceSets {
+  java9 {
+    java {
+      srcDirs = ['src/main/jdk1.9']
+    }
+  }
+}
+
+// The release classes are javac 8 output without debug attributes (-g:none).
+compileJava {
+  javaCompiler = javaToolchains.compilerFor {
+    languageVersion = JavaLanguageVersion.of(8)
+  }
+  options.debug = false
+}
+
+// module-info "requires org.bouncycastle.provider": prov's Gradle jar has no module name,
+// so expose the prov classes under that automatic module name for the module-info compile.
+task provModulePath(type: Jar) {
+  dependsOn ':prov:classes'
+  archiveFileName = 'bcprov-modulepath.jar'
+  destinationDirectory = layout.buildDirectory.dir('modulepath')
+  from { project(':prov').sourceSets.main.output }
+  manifest.attributes('Automatic-Module-Name': 'org.bouncycastle.provider')
+}
+
+compileJava9Java {
+  dependsOn provModulePath
+  javaCompiler = javaToolchains.compilerFor {
+    languageVersion = JavaLanguageVersion.of(11)
+  }
+  options.release = 9
+  options.sourcepath = files('src/main/java', 'src/main/jdk1.9')
+  options.compilerArgs += [
+    '--module-path', provModulePath.archiveFile.get().asFile.path,
+    '-implicit:none'
+  ]
+}
+
+jar {
+  into('META-INF/versions/9') {
+    from sourceSets.java9.output
+  }
+  // OSGi / JNLP / module main attributes of the 1.77 release manifest (ant manifestElements + bnd).
+  manifest {
+    from('bnd/bcutil.mf')
+  }
+}
+
 task sourcesJar(type: Jar) {
   archiveBaseName = jar.archiveBaseName
   classifier = 'sources'
